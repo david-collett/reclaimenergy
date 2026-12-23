@@ -81,6 +81,10 @@ def obtain_aws_keys() -> tuple:
         return (identity, cert, key)
 
 
+class ReclaimError(Exception):
+    """A command could not be sent to the controller."""
+
+
 def ushort(x: int):
     """Convert python int to it's unsigned short value."""
     return x - 65536 if x & 0x8000 else x
@@ -294,32 +298,29 @@ class ReclaimV2:
                 _LOGGER.error("Error publishing update request: %s", e)
 
     async def set_value(self, name: str, value: Any) -> None:
-        """Send MQTT message to turn on boost mode."""
-        if not self._connected:
-            _LOGGER.warning("Not connected")
-            return
-
+        """Send a new value, raising ReclaimError if it could not be sent."""
         entry = ReclaimState.modbus_map[name]
         if not entry[2]:
-            _LOGGER.warning("This value is readonly and cannot be set")
-            return
+            raise ReclaimError(f"{name} is read only")
 
-        if self._client:
-            try:
-                value = entry[2](value)
-                await self._client.publish(
-                    self.command_topic,
-                    json.dumps(
-                        {
-                            "messageId": "write",
-                            "modbusReg": entry[0],
-                            "modbusVal": [value],
-                        }
-                    ),
-                    qos=1,
-                )
-            except aiomqtt.exceptions.MqttError as e:
-                _LOGGER.error("Error publishing value request: %s", e)
+        if not self._connected or not self._client:
+            raise ReclaimError("not connected to the Reclaim cloud")
+
+        try:
+            value = entry[2](value)
+            await self._client.publish(
+                self.command_topic,
+                json.dumps(
+                    {
+                        "messageId": "write",
+                        "modbusReg": entry[0],
+                        "modbusVal": [value],
+                    }
+                ),
+                qos=1,
+            )
+        except aiomqtt.exceptions.MqttError as e:
+            raise ReclaimError(str(e)) from e
 
 
 async def main():
