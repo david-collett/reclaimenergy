@@ -52,7 +52,7 @@ class ReclaimV2DurationBase(ReclaimV2Entity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         """Set timer duration."""
-        await self.coordinator.api.set_value(self._attr_translation_key, int(value))
+        await self.coordinator.async_set_value(self._attr_translation_key, int(value))
 
 
 class Mode5Timer1Duration(ReclaimV2DurationBase):

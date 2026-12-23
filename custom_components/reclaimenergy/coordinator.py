@@ -3,14 +3,16 @@
 import contextlib
 from datetime import timedelta
 import logging
+from typing import Any
 
 from homeassistant.const import CONF_UNIQUE_ID
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import CONF_CACERT_PATH, CONF_CERT_PATH, CONF_KEY_PATH, DOMAIN
-from .reclaimv2 import MessageListener, ReclaimState, ReclaimV2
+from .reclaimv2 import MessageListener, ReclaimError, ReclaimState, ReclaimV2
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -81,3 +83,10 @@ class ReclaimV2Coordinator(DataUpdateCoordinator[ReclaimState]):
         """Shutdown the API."""
         if self.api:
             await self.api.disconnect()
+
+    async def async_set_value(self, name: str, value: Any) -> None:
+        """Send a new value to the controller."""
+        try:
+            await self.api.set_value(name, value)
+        except ReclaimError as err:
+            raise HomeAssistantError(f"Command not sent to the Reclaim: {err}") from err
