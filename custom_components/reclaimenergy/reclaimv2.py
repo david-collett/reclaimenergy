@@ -236,11 +236,13 @@ class ReclaimV2:
 
             except aiomqtt.MqttError as mqtt_err:
                 _LOGGER.warning("Waiting for retry, error: %s", mqtt_err)
-                self._client = None
             except Exception as e:  # noqa: BLE001
                 _LOGGER.error("Exception in MQTT loop: %s", e)
             finally:
-                await asyncio.sleep(5)
+                self._client = None
+
+            # not in the finally block, where it would delay cancellation
+            await asyncio.sleep(5)
 
     async def disconnect(self) -> None:
         """Disconnect from MQTT Server."""
@@ -274,8 +276,8 @@ class ReclaimV2:
                     listener.on_message(state)
             else:
                 _LOGGER.warning("Unknown payload: %s", payload)
-        except (json.JSONDecodeError, IndexError, AttributeError) as e:
-            _LOGGER.error("Error processing payload(%s): %s", e, message.payload)
+        except (ValueError, LookupError, TypeError, AttributeError) as e:
+            _LOGGER.error("Error processing payload(%s): %r", message.payload, e)
 
     async def request_update(self) -> None:
         """Send MQTT update request to controller."""

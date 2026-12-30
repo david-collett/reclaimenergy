@@ -14,6 +14,13 @@ from .reclaimv2 import MessageListener, ReclaimState, ReclaimV2
 
 _LOGGER = logging.getLogger(__name__)
 
+STARTUP_INTERVAL = 10
+FAST_INTERVAL = 30
+SLOW_INTERVAL = 300
+
+# stop asking so often if the controller has not replied after 5 minutes
+STARTUP_REQUESTS = 30
+
 
 class ReclaimMessageListener(MessageListener):
     """Process incoming messages."""
@@ -25,7 +32,11 @@ class ReclaimMessageListener(MessageListener):
     def on_message(self, state: ReclaimState) -> None:
         """Handle incoming messages."""
         with contextlib.suppress(AttributeError):
-            self.coordinator.set_update_interval(fast=state.pump or state.power)
+            # acknowledgements lack these values, so only a full reading gets past here
+            running = state.pump or state.power
+            self.coordinator.set_update_interval(
+                FAST_INTERVAL if running else SLOW_INTERVAL
+            )
         self.coordinator.async_set_updated_data(state)
 
 
@@ -50,16 +61,18 @@ class ReclaimV2Coordinator(DataUpdateCoordinator[ReclaimState]):
         )
 
         self.api.connect(ReclaimMessageListener(self))
-        self._fast_updates = False
+        self._poll_seconds = None
         self._cancel_updates = None
+        self._startup_requests = 0
 
-        self.set_update_interval(fast=False)
+        # the first reply can be missed, so ask often until a reading arrives
+        self.set_update_interval(STARTUP_INTERVAL)
 
-    def set_update_interval(self, fast: bool) -> None:
+    def set_update_interval(self, seconds: int) -> None:
         """Adjust the update interval."""
 
         # timer is already correct
-        if self._cancel_updates and self._fast_updates == fast:
+        if self._cancel_updates and self._poll_seconds == seconds:
             return
 
         # cancel existing timer and start a new one
@@ -69,15 +82,22 @@ class ReclaimV2Coordinator(DataUpdateCoordinator[ReclaimState]):
         self._cancel_updates = async_track_time_interval(
             self.hass,
             self._async_request_update,
-            timedelta(seconds=30 if fast else 300),
+            timedelta(seconds=seconds),
             cancel_on_shutdown=True,
         )
-        self._fast_updates = fast
+        self._poll_seconds = seconds
 
     async def _async_request_update(self, _):
+        if self._poll_seconds == STARTUP_INTERVAL:
+            self._startup_requests += 1
+            if self._startup_requests >= STARTUP_REQUESTS:
+                self.set_update_interval(SLOW_INTERVAL)
         await self.api.request_update()
 
     async def shutdown(self):
-        """Shutdown the API."""
+        """Stop polling and shutdown the API."""
+        if self._cancel_updates:
+            self._cancel_updates()
+            self._cancel_updates = None
         if self.api:
             await self.api.disconnect()

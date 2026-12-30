@@ -26,3 +26,9 @@ class ReclaimV2Entity(CoordinatorEntity[ReclaimV2Coordinator]):
             manufacturer="Reclaim Energy",
             model="Reclaim V2",
         )
+
+    async def async_added_to_hass(self) -> None:
+        """Use a reading that arrived before this entity was added."""
+        await super().async_added_to_hass()
+        if self.coordinator.data is not None:
+            self._handle_coordinator_update()
