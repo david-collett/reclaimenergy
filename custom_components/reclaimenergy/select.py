@@ -42,7 +42,7 @@ class ModeSelect(ReclaimV2Entity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         """Set operating mode."""
-        await self.coordinator.api.set_value("mode", option)
+        await self.coordinator.async_set_value("mode", option)
 
 
 class DaySelect(ReclaimV2Entity, SelectEntity):
@@ -61,4 +61,4 @@ class DaySelect(ReclaimV2Entity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         """Set operating mode."""
-        await self.coordinator.api.set_value("mode8_day", option)
+        await self.coordinator.async_set_value("mode8_day", option)

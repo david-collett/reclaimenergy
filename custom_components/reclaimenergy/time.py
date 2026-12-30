@@ -50,7 +50,7 @@ class ReclaimV2TimerBase(ReclaimV2Entity, TimeEntity):
         """Set timer start."""
         if value.minute != 0 or value.second != 0:
             raise ServiceValidationError("Only whole hours are permitted")
-        await self.coordinator.api.set_value(self._attr_translation_key, value.hour)
+        await self.coordinator.async_set_value(self._attr_translation_key, value.hour)
 
 
 class Mode5Timer1Start(ReclaimV2TimerBase):
